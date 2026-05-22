@@ -15,6 +15,7 @@ export class Game extends Phaser.Scene
         super('Game');
     }
 
+    // create(): 进入场景时调用，按顺序初始化游戏状态、UI、动画、输入、组、地图、玩家和碰撞
     create ()
     {
         this.initVariables();
@@ -27,23 +28,31 @@ export class Game extends Phaser.Scene
         this.initPhysics();
     }
 
+    // update(): 每帧调用，只有 gameStarted 为 true 且玩家可用时才驱动玩家与敌人逻辑
     update (time, delta)
     {
-        if (!this.gameStarted) return;
+        if (!this.gameStarted || !this.player || !this.player.active) return;
 
         this.player.update(delta);
         this.addEnemy();
     }
 
+    // initVariables(): 设置游戏控制参数、地图尺寸、tile ID 以及关卡配置
     initVariables ()
     {
+        this.currentLevel = this.scene.settings.data?.level ?? 0;
+        this.score = this.scene.settings.data?.score ?? 0;
+        this.lives = this.scene.settings.data?.lives ?? 3;
         this.gameStarted = false;
-        this.score = 0;
         this.centreX = this.scale.width * 0.5;
         this.centreY = this.scale.height * 0.5;
 
+        this.levels = [
+            { name: 'Level 1', mapKey: ASSETS.tilemapTiledJSON.map1.key, spawnRateEnemy: 3 * 60 },
+            { name: 'Level 2', mapKey: ASSETS.tilemapTiledJSON.map2.key, spawnRateEnemy: 2 * 60 }
+        ];
         this.spawnCounterEnemy = 0;
-        this.spawnRateEnemy = 3 * 60;
+        this.spawnRateEnemy = this.levels[this.currentLevel]?.spawnRateEnemy ?? 3 * 60;
 
         this.tileIds = {
             player: 96,
@@ -66,13 +75,30 @@ export class Game extends Phaser.Scene
         this.mapX = this.centreX - (this.mapWidth * this.tileSize * 0.5); // x position of the top-left corner of the tile map
         this.mapY = this.centreY - (this.mapHeight * this.tileSize * 0.5); // y position of the top-left corner of the tile map
 
+        this.mapTop = this.mapY - (this.tileSize * 0.5);
+        this.mapBottom = this.mapY + (this.mapHeight * this.tileSize) - (this.tileSize * 0.5);
+
         this.map; // rference to tile map
         this.groundLayer; // used to create background layer of tile map
         this.levelLayer; // reference to level layer of tile map
     }
 
+    // initGameUi(): 创建屏幕上的文本元素（关卡、教程、分数、game over）
     initGameUi ()
     {
+        // Create level text
+        this.levelText = this.add.text(20, 60, '', {
+            fontFamily: 'Arial Black', fontSize: 28, color: '#ffffff',
+            stroke: '#000000', strokeThickness: 8,
+        })
+            .setDepth(100);
+
+        this.livesText = this.add.text(20, 100, `Lives: ${this.lives}`, {
+            fontFamily: 'Arial Black', fontSize: 28, color: '#ffffff',
+            stroke: '#000000', strokeThickness: 8,
+        })
+            .setDepth(100);
+
         // Create tutorial text
         this.tutorialText = this.add.text(this.centreX, this.centreY, 'Arrow keys to move!\nPress Spacebar to Start', {
             fontFamily: 'Arial Black', fontSize: 42, color: '#ffffff',
@@ -100,6 +126,7 @@ export class Game extends Phaser.Scene
             .setVisible(false);
     }
 
+    // initAnimations(): 注册玩家和敌人动画序列到 scene 的动画管理器
     initAnimations ()
     {
         const playerAnimations = ANIMATION.player;
@@ -129,23 +156,27 @@ export class Game extends Phaser.Scene
         };
     }
 
+    // initGroups(): 创建敌人组和物品组，便于统一管理与移除
     initGroups ()
     {
         this.enemyGroup = this.add.group();
         this.itemGroup = this.add.group();
     }
 
+    // initPhysics(): 配置碰撞/重叠回调，触发玩家与敌人、道具交互
     initPhysics ()
     {
         this.physics.add.overlap(this.player, this.enemyGroup, this.hitPlayer, null, this);
         this.physics.add.overlap(this.player, this.itemGroup, this.collectItem, null, this);
     }
 
+    // initPlayer(): 在 scene 上实例化玩家对象
     initPlayer ()
     {
         this.player = new Player(this, this.playerStart.x, this.playerStart.y);
     }
 
+    // initInput(): 读取光标键与空格键，空格键仅首次按下时触发游戏开始
     initInput ()
     {
         this.cursors = this.input.keyboard.createCursorKeys();
@@ -157,9 +188,20 @@ export class Game extends Phaser.Scene
         });
     }
 
-    // create tile map data
+    // initMap(): 生成瓦片地图、配置碰撞图层，读取玩家/敌人/金币/炸弹初始位置并在场上实例化实体
     initMap ()
     {
+        const levelCfg = this.levels[this.currentLevel];
+        this.spawnRateEnemy = levelCfg?.spawnRateEnemy ?? this.spawnRateEnemy;
+
+        if (this.map)
+        {
+            this.map.destroy();
+            this.map = null;
+        }
+
+        this.map = this.make.tilemap({ key: levelCfg.mapKey });
+
         const mapData = [];
 
         for (let y = 0; y < this.mapHeight; y++)
@@ -177,7 +219,6 @@ export class Game extends Phaser.Scene
 
             mapData.push(row);
         }
-        this.map = this.make.tilemap({ key: ASSETS.tilemapTiledJSON.map.key });
         this.map.setCollision(this.tileIds.walls);
         const tileset = this.map.addTilesetImage(ASSETS.spritesheet.tiles.key);
 
@@ -232,12 +273,27 @@ export class Game extends Phaser.Scene
         }
     }
 
+    // startGame(): 开始游戏，允许每帧更新逻辑执行，隐藏教程文本
     startGame ()
     {
         this.gameStarted = true;
         this.tutorialText.setVisible(false);
     }
 
+    // nextLevel(): 关卡通关后进入下一关或结束游戏
+    nextLevel ()
+    {
+        if (this.currentLevel < this.levels.length - 1)
+        {
+            this.scene.restart({ level: this.currentLevel + 1, score: this.score, lives: this.lives });
+        }
+        else
+        {
+            this.GameOver();
+        }
+    }
+
+    // addEnemy(): 定时从敌人起点生成一名敌人并加入组
     addEnemy ()
     {
         // spawn enemy every 3 seconds
@@ -248,11 +304,13 @@ export class Game extends Phaser.Scene
         this.enemyGroup.add(enemy);
     }
 
+    // addCoin(): 新增一个金币到 itemGroup
     addCoin (x, y)
     {
         this.itemGroup.add(new Coin(this, x, y));
     }
 
+    // removeItem(): 删除物品，并检测是否已收集完成进入下一关或结束
     removeItem (item)
     {
         this.itemGroup.remove(item, true, true);
@@ -260,39 +318,62 @@ export class Game extends Phaser.Scene
         // check if all items have been collected
         if (this.itemGroup.getChildren().length === 0)
         {
-            this.GameOver();
+            this.nextLevel();
         }
     }
 
+    // addBomb(): 新增炸弹到 itemGroup
     addBomb (x, y)
     {
         this.itemGroup.add(new Bomb(this, x, y));
     }
 
+    // destroyEnemies(): 触发炸弹效果：按数量加分并清空所有敌人
     destroyEnemies ()
     {
         this.updateScore(100 * this.enemyGroup.getChildren().length);
         this.enemyGroup.clear(true, true);
     }
 
+    // updateLevelText(): 刷新当前关卡显示
+    updateLevelText ()
+    {
+        const levelName = this.levels[this.currentLevel]?.name ?? `Level ${this.currentLevel + 1}`;
+        this.levelText.setText(levelName);
+    }
+
+    // hitPlayer(): 玩家与敌人重叠时触发，玩家死亡减命，生命用完才进入 GameOver
     hitPlayer (player, obstacle)
     {
         player.hit();
+        this.lives -= 1;
+        this.livesText.setText(`Lives: ${this.lives}`);
 
-        this.GameOver();
+        if (this.lives <= 0)
+        {
+            this.GameOver();
+        }
+        else
+        {
+            // 重置当前关卡，保留已有分数与生命
+            this.scene.restart({ level: this.currentLevel, score: this.score, lives: this.lives });
+        }
     }
 
+    // collectItem(): 玩家与道具重叠时触发，执行道具 collect 逻辑
     collectItem (player, item)
     {
         item.collect();
     }
 
+    // updateScore(): 累计分数并刷新 UI
     updateScore (points)
     {
         this.score += points;
         this.scoreText.setText(`Score: ${this.score}`);
     }
 
+    // getMapOffset(): 计算地图在世界坐标系的原点和尺寸，用于对象布局与碰撞查询
     getMapOffset ()
     {
         return {
@@ -304,15 +385,32 @@ export class Game extends Phaser.Scene
         }
     }
 
+    // isEnemyAt(): 用于避免玩家/敌人互相塞死在同一个格子
+    isEnemyAt (x, y)
+    {
+        return this.enemyGroup.getChildren().some(enemy =>
+            Math.abs(enemy.x - x) < 1 && Math.abs(enemy.y - y) < 1
+        );
+    }
+
+    // isPlayerAt(): 用于敌人AI避免占据玩家当前位置，减少堵死几率
+    isPlayerAt (x, y)
+    {
+        return this.player && Math.abs(this.player.x - x) < 1 && Math.abs(this.player.y - y) < 1;
+    }
+
+    // getTileAt(): 便利封装判断指定世界坐标是否为墙 tiles，否则可行（-1）
     getTileAt (x, y)
     {
         const tile = this.levelLayer.getTileAtWorldXY(x, y, true);
         return tile ? this.tileIds.walls.indexOf(tile.index) : -1;
     }
 
+    // GameOver(): 结束当前游戏，停止更新并显示 Game Over 文字（可后续扩展为场景切换）
     GameOver ()
     {
         this.gameStarted = false;
         this.gameOverText.setVisible(true);
+        this.scene.start('GameOver');
     }
 }

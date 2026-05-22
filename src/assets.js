@@ -28,9 +28,13 @@ export default {
         },
     },
     'tilemapTiledJSON': {
-        map: {
-            key: 'map',
+        map1: {
+            key: 'map1',
             args: ['assets/tilemap.json']
         },
+        map2: {
+            key: 'map2',
+            args: ['assets/tilemap2.json']
+        }
     }
 };

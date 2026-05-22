@@ -3,8 +3,8 @@ import { Preloader } from './scenes/Preloader.js';
 import { Game } from './scenes/Game.js';
 import { GameOver } from './scenes/GameOver.js';
 
-//  Find out more information about the Game Config at:
-//  https://newdocs.phaser.io/docs/3.70.0/Phaser.Types.Core.GameConfig
+// 主入口：配置并创建 Phaser.Game 实例，定义场景与物理系统
+// 参考文档：https://newdocs.phaser.io/docs/3.70.0/Phaser.Types.Core.GameConfig
 const config = {
     type: Phaser.AUTO,
     width: 1280,

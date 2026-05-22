@@ -3,10 +3,12 @@ import ANIMATION from '../animation.js';
 
 export default class Enemy extends Phaser.Physics.Arcade.Sprite
 {
-    moveSpeed = 300; // time in milliseconds to move from one tile to another
+    moveSpeed = 3000; // time in milliseconds to move from one tile to another
     frameDuration = 0;
     accumulator = 0;
     direction = { x: 0, y: 0 };
+
+    // constructor(): 初始化敌人位置、方向、移动速度、边界与深度
     target = { x: 0, y: 0 };
     targetPrev = { x: 0, y: 0 };
 
@@ -33,6 +35,7 @@ export default class Enemy extends Phaser.Physics.Arcade.Sprite
         this.mapRight = this.mapOffset.x + (this.mapOffset.width * this.mapOffset.tileSize) - (this.mapOffset.tileSize * 0.5);
     }
 
+    // preUpdate(): 每帧调用并按固定时间步驱动当前位置检测与移动逻辑
     preUpdate (time, delta)
     {
         super.preUpdate(time, delta);
@@ -47,6 +50,7 @@ export default class Enemy extends Phaser.Physics.Arcade.Sprite
         }
     }
 
+    // checkPosition(): 到达目标后计算可行方向并准备下一个目标点
     checkPosition ()
     {
         // check if enemy is at target position
@@ -104,10 +108,16 @@ export default class Enemy extends Phaser.Physics.Arcade.Sprite
                 if (tileRight === -1) nextTargets.push(rightPosition);
             }
 
-            this.changeDirection(nextTargets);
+            // avoid moving into another enemy位置，玩家可以进入以触发碰撞（游戏Over）
+            const filteredTargets = nextTargets.filter(target =>
+                !this.scene.isEnemyAt(target.x, target.y)
+            );
+
+            this.changeDirection(filteredTargets.length > 0 ? filteredTargets : nextTargets);
         }
     }
 
+    // changeDirection(): 从候选方向随机选择目标，并更新当前方向向量
     changeDirection (nextTargets)
     {
         const randomDirection = Phaser.Math.RND.weightedPick(nextTargets); // prioritize moving in the same direction
@@ -122,7 +132,7 @@ export default class Enemy extends Phaser.Physics.Arcade.Sprite
         else this.direction.y = 0;
     }
 
-    // move enemy towards target position
+    // move(): 按像素步进至当前目标，播放动画，执行地图左右环绕
     move ()
     {
         if (this.x < this.target.x)
@@ -155,6 +165,18 @@ export default class Enemy extends Phaser.Physics.Arcade.Sprite
         {
             this.x = this.mapLeft;
             this.target.x = this.mapLeft + (this.mapOffset.tileSize * 0.5);
+        }
+
+        // vertical wrap as tunnel connection
+        if (this.y < this.mapOffset.y - (this.mapOffset.tileSize * 0.5))
+        {
+            this.y = this.mapOffset.y + (this.mapOffset.height * this.mapOffset.tileSize) - (this.mapOffset.tileSize * 0.5);
+            this.target.y = this.y;
+        }
+        else if (this.y > this.mapOffset.y + (this.mapOffset.height * this.mapOffset.tileSize) - (this.mapOffset.tileSize * 0.5))
+        {
+            this.y = this.mapOffset.y - (this.mapOffset.tileSize * 0.5);
+            this.target.y = this.y;
         }
     }
 }
